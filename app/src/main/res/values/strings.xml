@@ -1,0 +1,13 @@
+<resources>
+    <string name="app_name">Anyplay WebView</string>
+    <string name="start">Start</string>
+    <string name="pair">Pair</string>
+    <string name="copy_code">Copy code</string>
+    <string name="pairing_code">Anyplay pairing code</string>
+    <string name="code_copied">Code copied</string>
+    <string name="revoke">Revoke pairing</string>
+    <string name="stop">Stop</string>
+    <string name="pairing_unavailable">Pairing unavailable</string>
+    <string name="start_failed">Could not start companion</string>
+    <string name="revoke_confirm">Revoke the paired client and stop its active jobs?</string>
+</resources>
