@@ -1,0 +1,6 @@
+<!-- Copyright 2025 The Android Open Source Project. Apache-2.0. Converted to Android vector XML. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M3,14.0h4.0v-4.0H3.0V14.0ZM3,19.0h4.0v-4.0H3.0V19.0ZM3,9.0h4.0V5.0H3.0V9.0ZM8,14.0h13.0v-4.0H8.0V14.0ZM8,19.0h13.0v-4.0H8.0V19.0ZM8,5.0v4.0h13.0V5.0H8.0Z"/>
+</vector>

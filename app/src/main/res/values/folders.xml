@@ -1,0 +1,11 @@
+<resources>
+    <string name="no_video_folders">No videos found. Add a folder or refresh the library.</string>
+    <string name="folder_excluded">%1$s · Excluded</string>
+    <string name="folder_partial">%1$s · Some selected</string>
+    <string name="folder_partial_mark">−</string>
+    <plurals name="selected_folders"><item quantity="one">%d folder selected</item><item quantity="other">%d folders selected</item></plurals>
+    <string name="include_folders">Include folders</string>
+    <string name="exclude_folders">Exclude folders</string>
+    <plurals name="include_folders"><item quantity="one">Include %d folder</item><item quantity="other">Include %d folders</item></plurals>
+    <plurals name="exclude_folders"><item quantity="one">Exclude %d folder</item><item quantity="other">Exclude %d folders</item></plurals>
+</resources>

@@ -39,17 +39,16 @@ class ScriptRunner(context: Context, storageEnabled: Boolean = false, nativeProf
 
     init {
         check(Looper.myLooper() == Looper.getMainLooper())
-        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
-            throw UnsupportedOperationException("WebView messaging unavailable")
-        }
         WebView.setWebContentsDebuggingEnabled(false)
         val created = WebView(context)
         view = created
         try {
         created.apply {
-            if (nativeProfile != null) WebViewCompat.setProfile(this, nativeProfile)
-            cookies = if (nativeProfile != null) WebViewCompat.getProfile(this).cookieManager
-                      else CookieManager.getInstance()
+            cookies = if (nativeProfile == null) CookieManager.getInstance()
+            else if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
+                WebViewCompat.setProfile(this, nativeProfile)
+                WebViewCompat.getProfile(this).cookieManager
+            } else throw UnsupportedOperationException("WebView profiles unavailable")
             cookies.setAcceptCookie(storageEnabled)
             settings.javaScriptEnabled = true
             settings.allowFileAccess = false
@@ -63,28 +62,30 @@ class ScriptRunner(context: Context, storageEnabled: Boolean = false, nativeProf
             webChromeClient = object : WebChromeClient() {
                 override fun onPermissionRequest(request: PermissionRequest) { request.deny() }
             }
-            WebViewCompat.addWebMessageListener(this, bridge, setOf(origin)) { _, message, source, mainFrame, reply ->
-                if (!mainFrame || source.toString().trimEnd('/') != origin || settled) return@addWebMessageListener
-                try {
-                    val raw = message.data ?: throw IllegalArgumentException()
-                    require(raw.toByteArray(Charsets.UTF_8).size <= 1048576)
-                    val data = StrictJson.objectFromText(raw)
-                    if (data.optString("nonce") != nonce) return@addWebMessageListener
-                    val status = data.getString("status")
-                    if (status == "fetch") {
-                        val sink = checkNotNull(fetchRequest)
-                        val request = data.getJSONObject("request").toString()
-                        val id = FetchExchange.request(request).getInt("id")
-                        require(requestCount < 8 && id == requestCount + 1)
-                        requestCount++
-                        replies[id] = reply
-                        sink(request)
-                    } else if (status == "ok" && data.has("result")) {
-                        val value = data.get("result")
-                        finish("ok", if (value is String) JSONObject.quote(value) else value.toString())
-                    } else finish("failed", null)
-                } catch (_: Exception) { finish("failed", null) }
-            }
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+                WebViewCompat.addWebMessageListener(this, bridge, setOf(origin)) { _, message, source, mainFrame, reply ->
+                    if (!mainFrame || source.toString().trimEnd('/') != origin || settled) return@addWebMessageListener
+                    try {
+                        val raw = message.data ?: throw IllegalArgumentException()
+                        require(raw.toByteArray(Charsets.UTF_8).size <= 1048576)
+                        val data = StrictJson.objectFromText(raw)
+                        if (data.optString("nonce") != nonce) return@addWebMessageListener
+                        val status = data.getString("status")
+                        if (status == "fetch") {
+                            val sink = checkNotNull(fetchRequest)
+                            val request = data.getJSONObject("request").toString()
+                            val id = FetchExchange.request(request).getInt("id")
+                            require(requestCount < 8 && id == requestCount + 1)
+                            requestCount++
+                            replies[id] = reply
+                            sink(request)
+                        } else if (status == "ok" && data.has("result")) {
+                            val value = data.get("result")
+                            finish("ok", if (value is String) JSONObject.quote(value) else value.toString())
+                        } else finish("failed", null)
+                    } catch (_: Exception) { finish("failed", null) }
+                }
+            } else throw UnsupportedOperationException("WebView messaging unavailable")
         }
         } catch (error: Exception) {
             created.destroy()
@@ -99,7 +100,9 @@ class ScriptRunner(context: Context, storageEnabled: Boolean = false, nativeProf
         check(!settled && fetchRequest != null)
         val value = FetchExchange.response(text)
         val target = checkNotNull(replies.remove(value.getInt("id")))
-        target.postMessage(JSONObject().put("nonce", nonce).put("response", value).toString())
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            target.postMessage(JSONObject().put("nonce", nonce).put("response", value).toString())
+        } else throw UnsupportedOperationException("WebView messaging unavailable")
     }
 
     override fun execute(script: String) {
@@ -185,7 +188,8 @@ class ScriptRunner(context: Context, storageEnabled: Boolean = false, nativeProf
         replies.clear()
         view?.apply {
             stopLoading()
-            WebViewCompat.removeWebMessageListener(this, bridge)
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER))
+                WebViewCompat.removeWebMessageListener(this, bridge)
             destroy()
         }
         view = null

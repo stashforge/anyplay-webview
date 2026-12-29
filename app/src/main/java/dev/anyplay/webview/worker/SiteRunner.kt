@@ -8,6 +8,7 @@ import android.os.Looper
 import android.view.ViewGroup
 import android.webkit.*
 import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import dev.anyplay.webview.profiles.SitePolicy
 import java.io.ByteArrayInputStream
 import java.net.URI
@@ -40,8 +41,10 @@ class SiteRunner(context: Context, nativeProfile: String, private val profile: S
         check(Looper.myLooper() == Looper.getMainLooper())
         try {
         WebView.setWebContentsDebuggingEnabled(false)
-        WebViewCompat.setProfile(view, nativeProfile)
-        cookies = WebViewCompat.getProfile(view).cookieManager
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
+            WebViewCompat.setProfile(view, nativeProfile)
+            cookies = WebViewCompat.getProfile(view).cookieManager
+        } else throw UnsupportedOperationException("WebView profiles unavailable")
         cookies.setAcceptCookie(true)
         cookies.setAcceptThirdPartyCookies(view, false)
         view.settings.apply {
@@ -192,11 +195,15 @@ class SiteRunner(context: Context, nativeProfile: String, private val profile: S
 }
 
 object SiteWindow {
-    private var current: SiteRunner? = null
-    fun install(runner: SiteRunner) { check(current == null); current = runner }
-    fun release(runner: SiteRunner) { if (current === runner) current = null }
+    // The worker service owns the active runner. This lookup never extends its lifetime.
+    private var current = java.lang.ref.WeakReference<SiteRunner>(null)
+    fun install(runner: SiteRunner) {
+        check(current.get() == null)
+        current = java.lang.ref.WeakReference(runner)
+    }
+    fun release(runner: SiteRunner) { if (current.get() === runner) current.clear() }
     fun claim(id: String, ticket: String, container: ViewGroup, closed: () -> Unit): Pair<SiteRunner, String>? {
-        val runner = current ?: return null
+        val runner = current.get() ?: return null
         val host = runner.claim(id, ticket, container, closed) ?: return null
         return runner to host
     }

@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import dev.anyplay.webview.auth.PairingStore
 import dev.anyplay.webview.auth.WakeSigning
+import dev.anyplay.webview.auth.PlayerClients
 import dev.anyplay.webview.controller.ControllerService
 
 /** Exported wake-only surface. No Activity, job, session or credential mutation. */
@@ -14,14 +15,21 @@ class WakeReceiver : BroadcastReceiver() {
         resultCode = Activity.RESULT_CANCELED
         try {
             if (intent.action != "dev.anyplay.webview.WAKE" || intent.data != null) return
-            if (intent.extras?.keySet() != setOf("timestamp", "proof")) return
+            val client = intent.getStringExtra("client")
+            val fields = setOf("timestamp", "proof")
+            if (intent.extras?.keySet() != (if (client == null) fields else fields + "client")) return
             val timestamp = intent.getStringExtra("timestamp")?.toLongOrNull() ?: return
             val proof = intent.getStringExtra("proof") ?: return
             val prefs = context.getSharedPreferences("pairing", Context.MODE_PRIVATE)
-            val auth = PairingStore(prefs.getString("token", null))
+            val token = if (client == null) prefs.getString("token", null) else {
+                context.getSharedPreferences("player_clients", Context.MODE_PRIVATE)
+                    .all.keys.firstOrNull { PlayerClients.id(it) == client }
+            } ?: return
+            val auth = PairingStore(token)
+            val marker = if (client == null) "last_wake" else "last_wake_$client"
             val signing = WakeSigning(auth, System::currentTimeMillis,
-                { prefs.getLong("last_wake", 0L) },
-                { prefs.edit().putLong("last_wake", it).commit() })
+                { prefs.getLong(marker, 0L) },
+                { prefs.edit().putLong(marker, it).commit() })
             if (!signing.authorize(timestamp, proof)) return
             context.startForegroundService(Intent(context, ControllerService::class.java))
             resultCode = Activity.RESULT_OK

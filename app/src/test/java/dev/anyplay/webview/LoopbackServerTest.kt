@@ -1,6 +1,7 @@
 package dev.anyplay.webview
 
 import dev.anyplay.webview.auth.PairingStore
+import dev.anyplay.webview.auth.PlayerClients
 import dev.anyplay.webview.auth.RequestSigning
 import java.util.UUID
 import dev.anyplay.webview.server.LoopbackServer
@@ -42,10 +43,12 @@ class LoopbackServerTest {
         var calls = 0
         val auth = PairingStore()
         val code = auth.startPairing(0)
-        val server = LoopbackServer(auth, { 1L }, { _, _, _ -> calls++; JSONObject().put("value", 4) }, 0)
+        val clients = PlayerClients()
+        var released = ""
+        val server = LoopbackServer(auth, { 1L }, { _, _, _ -> calls++; JSONObject().put("value", 4) }, 0, clients, webRelease = { released = it })
         server.start(5000, true)
         try {
-            fun request(path: String, bearer: String? = null, body: String? = null): Pair<Int, String> {
+            fun request(path: String, bearer: String? = null, body: String? = null, named: Boolean = false): Pair<Int, String> {
                 val c = URL("http://127.0.0.1:${server.listeningPort}$path").openConnection() as HttpURLConnection
                 c.connectTimeout = 1000; c.readTimeout = 1000
                 if (bearer != null) {
@@ -53,9 +56,12 @@ class LoopbackServerTest {
                     val timestamp = System.currentTimeMillis()
                     val hash = RequestSigning.digest(body?.toByteArray() ?: byteArrayOf())
                     val method = if (body == null) "GET" else "POST"
-                    val signature = RequestSigning.hmac(bearer, "request:v1\n${server.serverId}\n$nonce\n$timestamp\n$method\n$path\n$hash")
+                    val id = PlayerClients.id(bearer)
+                    val serverId = if (named) clients.signer(id)!!.serverId else server.serverId
+                    if (named) c.setRequestProperty("X-Anyplay-Client", id)
+                    val signature = RequestSigning.hmac(bearer, "request:v1\n$serverId\n$nonce\n$timestamp\n$method\n$path\n$hash")
                     c.setRequestProperty("Authorization", "Anyplay-HMAC $nonce:$signature")
-                    c.setRequestProperty("X-Anyplay-Server", server.serverId)
+                    c.setRequestProperty("X-Anyplay-Server", serverId)
                     c.setRequestProperty("X-Anyplay-Time", timestamp.toString())
                     c.setRequestProperty("X-Anyplay-Content-SHA256", hash)
                 }
@@ -85,6 +91,16 @@ class LoopbackServerTest {
                 socket.getInputStream().readBytes()
             }
             assertEquals(1, calls)
+            val player = clients.pair("Player", clients.start(0), 1)!!
+            val probe = request("/v1/health", player, named = true)
+            assertEquals(200, probe.first)
+            assertEquals("player", JSONObject(probe.second).getString("worker"))
+            assertEquals(403, request("/v1/sessions", player, "{}", true).first)
+            val web = clients.pair("Web", clients.start(0, PlayerClients.SCOPE_WEBVIEW), 1)!!
+            assertEquals(403, request("/v1/player", web, "{}", true).first)
+            assertEquals(403, request("/v1/shutdown", web, "{}", true).first)
+            assertEquals(200, request("/v1/sessions/test/close", web, "{}", true).first)
+            assertEquals(PlayerClients.id(web), released)
         } finally { server.stop() }
     }
 }

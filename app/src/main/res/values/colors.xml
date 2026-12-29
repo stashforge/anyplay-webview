@@ -1,0 +1,62 @@
+<resources>
+    <!-- Change semantic colors here, or override them in a qualified values directory. -->
+    <color name="library_surface">#FF0D0D0E</color>
+    <color name="app_background">#FF161617</color>
+    <color name="on_accent">#FF142013</color>
+    <color name="navigation_surface">#FF19191A</color>
+    <color name="dialog_surface">#FF202021</color>
+    <color name="search_surface">#FF252526</color>
+    <color name="card_surface">#FF262627</color>
+    <color name="option_surface">#FF29292B</color>
+    <color name="order_surface">#FF363638</color>
+    <color name="navigation_selected">@color/accent_tint</color>
+    <color name="floating_surface">@color/accent</color>
+    <color name="option_selected">@color/accent_tint</color>
+    <color name="track_inactive">#FF505052</color>
+    <color name="folder_icon">#FF606064</color>
+    <color name="track_active">@color/accent_track</color>
+    <color name="navigation_muted">#FFA4A4A6</color>
+    <color name="text_secondary">#FFB4B4B6</color>
+    <color name="text_status">#FFBBBBBB</color>
+    <color name="text_badge">#FFD0D0D1</color>
+    <color name="toolbar_icon">#FFD1D1D2</color>
+    <color name="accent">#FFB4D6AD</color>
+    <color name="text_primary">#FFF1F1F1</color>
+    <color name="text_bright">#FFFFFFFF</color>
+    <color name="video_background">#FF000000</color>
+    <color name="duration_surface">#D9090909</color>
+
+    <color name="player_accent">@color/accent</color>
+    <color name="player_text">@color/text_primary</color>
+    <color name="player_on_accent">@color/on_accent</color>
+    <color name="player_selected_text">@color/accent</color>
+    <color name="player_option_text">@color/text_primary</color>
+
+    <color name="video_scrim">#BF000000</color>
+    <color name="video_bottom_scrim">#D9000000</color>
+    <color name="player_selection">@color/accent_tint</color>
+    <color name="press_item">#18FFFFFF</color>
+    <color name="press_control">#2EFFFFFF</color>
+    <color name="press_primary">#26000000</color>
+    <color name="player_timeline">#77FFFFFF</color>
+    <color name="player_panel">#55000000</color>
+    <color name="player_feedback">#EA262627</color>
+    <color name="player_menu">#FF101112</color>
+    <color name="player_play_button">@color/accent</color>
+
+    <color name="launcher_background">#FF101819</color>
+    <color name="launcher_base">#FF63DBC1</color>
+    <color name="launcher_top">#FFABF5DE</color>
+
+    <color name="lavender">#C8B6FF</color>
+    <color name="amber">#F5C675</color>
+    <color name="coral">#FFA597</color>
+    <color name="blue">#9DC6FF</color>
+    <color name="monochrome">#E4E4E4</color>
+    <color name="light_background">#F5F5F6</color>
+    <color name="light_panel">#FFFFFF</color>
+    <color name="light_card">#E5E5E7</color>
+    <color name="light_text">#161618</color>
+    <color name="light_secondary">#505055</color>
+    <color name="light_track">#B8B8BD</color>
+</resources>

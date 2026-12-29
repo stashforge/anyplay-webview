@@ -23,6 +23,8 @@ import dev.anyplay.webview.IWorker
 import dev.anyplay.webview.IWorkerCallback
 import dev.anyplay.webview.LaunchActivity
 import dev.anyplay.webview.auth.PairingStore
+import dev.anyplay.webview.auth.PlayerClients
+import dev.anyplay.webview.player.PlayerActivity
 import dev.anyplay.webview.jobs.JobRegistry
 import dev.anyplay.webview.protocol.ProtocolRouter
 import dev.anyplay.webview.protocol.StrictJson
@@ -43,8 +45,41 @@ import org.json.JSONTokener
 class ControllerService : Service() {
     companion object {
         const val STOP = "dev.anyplay.webview.STOP"
+        const val RELEASE = "dev.anyplay.webview.RELEASE"
         @Volatile var lastStatus = "Stopped"
+
+        /** Read saved clients directly from prefs so Connections can show them while the server is off. */
+        fun loadStoredClients(context: android.content.Context): List<dev.anyplay.webview.auth.PairedClient> {
+            val pairingPrefs = context.getSharedPreferences("pairing", MODE_PRIVATE)
+            val clientPrefs = context.getSharedPreferences("player_clients", MODE_PRIVATE)
+            val scopePrefs = context.getSharedPreferences("client_scopes", MODE_PRIVATE)
+            val saved = clientPrefs.all.mapValues { it.value as String }
+            val scopes = scopePrefs.all.mapValues { it.value as String }
+            return buildList {
+                if (!pairingPrefs.getString("token", null).isNullOrEmpty()) {
+                    add(dev.anyplay.webview.auth.PairedClient("anyplay", "Anyplay CLI", PlayerClients.SCOPE_FULL))
+                }
+                addAll(PlayerClients(saved, scopes).entries())
+            }
+        }
+
+        /** Revoke a saved client directly on disk when ControllerService is stopped. */
+        fun revokeStoredClient(context: android.content.Context, id: String): Boolean {
+            if (id == "anyplay") {
+                return context.getSharedPreferences("pairing", MODE_PRIVATE).edit().remove("token").commit()
+            }
+            val clientPrefs = context.getSharedPreferences("player_clients", MODE_PRIVATE)
+            val scopePrefs = context.getSharedPreferences("client_scopes", MODE_PRIVATE)
+            val token = clientPrefs.all.keys.find { PlayerClients.id(it) == id } ?: return true
+            // Persist revocation before dropping the scope so a failed write
+            // cannot silently turn a WebView-only credential into a player one.
+            return clientPrefs.edit().remove(token).commit() && scopePrefs.edit().remove(token).commit()
+        }
     }
+    private val webOwnerLock = Any()
+    private var webOwner: String? = null
+    private var webOwnerUntil = 0L
+    private var lastNoticeKey = ""
     private val main = Handler(Looper.getMainLooper())
     private val control = Executors.newSingleThreadScheduledExecutor()
     private val io = Executors.newFixedThreadPool(2)
@@ -52,6 +87,7 @@ class ControllerService : Service() {
     private val jobs = JobRegistry(SystemClock::elapsedRealtime)
     private val pipes = Collections.synchronizedSet(mutableSetOf<ParcelFileDescriptor>())
     private val watchdog = WorkerWatchdog(SystemClock::elapsedRealtime, ::killOwnWorker)
+    private lateinit var players: PlayerClients
     private lateinit var auth: PairingStore
     private var server: LoopbackServer? = null
     private var worker: IWorker? = null
@@ -64,34 +100,164 @@ class ControllerService : Service() {
     @Volatile private var workerState = "idle"
     @Volatile private var nativeProfiles: Boolean? = null
 
+    private fun clientDisplayName(id: String?): String = when {
+        id == null -> ""
+        id == "anyplay" -> "Anyplay CLI"
+        else -> players.names()[id] ?: "Client"
+    }
+
+    private fun currentWebOwner(now: Long = SystemClock.elapsedRealtime()): String? = synchronized(webOwnerLock) {
+        if (webOwner != null && now >= webOwnerUntil && !jobs.hasPending()) abandonWebOwner()
+        webOwner
+    }
+
+    private fun acquireWebOwner(client: String, method: String, path: String): Boolean {
+        if (path == "/v1/health" && method == "GET") return true
+        synchronized(webOwnerLock) {
+            val now = SystemClock.elapsedRealtime()
+            val owner = currentWebOwner(now)
+            if (owner != null && owner != client) return false
+            if (path == "/v1/shutdown") return true
+            if (webOwner == null && (method != "POST" || path != "/v1/sessions")) return false
+            webOwner = client
+            webOwnerUntil = now + 30_000L
+            return true
+        }
+    }
+
+    private fun releaseWebOwner(client: String? = null) {
+        synchronized(webOwnerLock) {
+            if (client == null || webOwner == client) {
+                webOwner = null
+                webOwnerUntil = 0L
+            }
+        }
+    }
+
+    // Manual release, revocation and expiry must also retire the underlying
+    // session before another client can create one. Normal close already did so.
+    private fun abandonWebOwner(client: String? = null) {
+        synchronized(webOwnerLock) {
+            if (webOwner == null || (client != null && client != webOwner)) return
+            if (!closing && !control.isShutdown) control.execute { resetWorker() }
+            releaseWebOwner(client)
+        }
+    }
+
+    private fun buildNotification(): Notification {
+        val playerOwner = PlayerActivity.bridge.current()
+        val web = currentWebOwner()
+        val (title, body) = when {
+            playerOwner != null -> clientDisplayName(playerOwner) to "Controlling player"
+            web != null -> clientDisplayName(web) to "Using WebView"
+            else -> getString(dev.anyplay.webview.R.string.app_name) to "Ready · 127.0.0.1:18765"
+        }
+        val stop = PendingIntent.getService(this, 0, Intent(this, ControllerService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE)
+        val open = PendingIntent.getActivity(this, 0, Intent(this, LaunchActivity::class.java).setAction("dev.anyplay.webview.CONNECTIONS"), PendingIntent.FLAG_IMMUTABLE)
+        val builder = Notification.Builder(this, "bridge")
+            .setSmallIcon(android.R.drawable.ic_menu_view)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setContentIntent(open)
+            .setOngoing(true)
+        if (playerOwner != null || web != null) {
+            val rel = PendingIntent.getService(this, 1, Intent(this, ControllerService::class.java).setAction(RELEASE), PendingIntent.FLAG_IMMUTABLE)
+            builder.addAction(Notification.Action.Builder(null, "Release", rel).build())
+        }
+        builder.addAction(Notification.Action.Builder(null, "Exit", stop).build())
+        return builder.build()
+    }
+
+    private fun updateNotification() {
+        if (closing) return
+        val playerOwner = PlayerActivity.bridge.current()
+        val web = currentWebOwner()
+        val key = "$playerOwner|$web"
+        if (key == lastNoticeKey) return
+        lastNoticeKey = key
+        getSystemService(NotificationManager::class.java)?.notify(1, buildNotification())
+    }
+
     inner class LocalBinder : Binder() {
         fun active() = !closing
         fun paired() = auth.isPaired()
-        fun pairingCode(): String {
+        fun clients() = players.names()
+        fun allClients(): List<dev.anyplay.webview.auth.PairedClient> = buildList {
+            if (auth.isPaired()) add(dev.anyplay.webview.auth.PairedClient("anyplay", "Anyplay CLI", PlayerClients.SCOPE_FULL))
+            addAll(players.entries())
+        }
+        fun activePlayerOwnerId() = PlayerActivity.bridge.current()
+        fun activeWebOwnerId() = currentWebOwner()
+        fun activeOwnerSummary(): String? {
+            val p = PlayerActivity.bridge.current()
+            val w = currentWebOwner()
+            return when {
+                p != null -> "${clientDisplayName(p)} · Controlling player"
+                w != null -> "${clientDisplayName(w)} · Using WebView"
+                else -> null
+            }
+        }
+        fun releaseControl() {
+            PlayerActivity.bridge.release()
+            abandonWebOwner()
+            updateNotification()
+        }
+        fun pairing() = SystemClock.elapsedRealtime().let { auth.hasActivePairing(it) || players.active(it) }
+        fun pairingScope() = if (auth.hasActivePairing(SystemClock.elapsedRealtime())) PlayerClients.SCOPE_FULL else players.pendingScope()
+        fun cancelPairing() { auth.cancel(); players.cancel() }
+        fun remove(id: String) {
+            if (id == "anyplay") {
+                revoke()
+                return
+            }
+            players.revoke(id)
+            PlayerActivity.bridge.release(id)
+            abandonWebOwner(id)
+            updateNotification()
+        }
+        fun pairingCode(player: Boolean = false): String = pairingCode(if (player) PlayerClients.SCOPE_PLAYER else PlayerClients.SCOPE_FULL)
+        fun pairingCode(scope: String): String {
+            cancelPairing()
             check(!closing)
-            return auth.startPairing(SystemClock.elapsedRealtime())
+            val now = SystemClock.elapsedRealtime()
+            return if (scope == PlayerClients.SCOPE_FULL && !auth.isPaired()) auth.startPairing(now)
+            else players.start(now, scope)
         }
         fun stop() { main.post { stopResources() } }
         fun revoke() {
             auth.revoke()
-            control.execute { jobs.workerLost(); resetWorker() }
+            PlayerActivity.bridge.release("anyplay")
+            abandonWebOwner("anyplay")
+            updateNotification()
         }
     }
 
     override fun onCreate() {
         super.onCreate()
+        val clientPrefs = getSharedPreferences("player_clients", MODE_PRIVATE)
+        val scopePrefs = getSharedPreferences("client_scopes", MODE_PRIVATE)
+        players = PlayerClients(
+            saved = clientPrefs.all.mapValues { it.value as String },
+            savedScopes = scopePrefs.all.mapValues { it.value as String },
+            persist = { entries ->
+                val editor = clientPrefs.edit().clear()
+                entries.forEach { (key, value) -> editor.putString(key, value) }
+                check(editor.commit())
+            },
+            persistScopes = { entries ->
+                val editor = scopePrefs.edit().clear()
+                entries.forEach { (key, value) -> editor.putString(key, value) }
+                check(editor.commit())
+            },
+        )
         val prefs = getSharedPreferences("pairing", MODE_PRIVATE)
         auth = PairingStore(prefs.getString("token", null)) { value ->
             check(prefs.edit().apply { if (value == null) remove("token") else putString("token", value) }.commit())
         }
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel("bridge", "WebView assistance", NotificationManager.IMPORTANCE_LOW))
-        val stop = PendingIntent.getService(this, 0, Intent(this, ControllerService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE)
-        val open = PendingIntent.getActivity(this, 0, Intent(this, LaunchActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-        val notification = Notification.Builder(this, "bridge")
-            .setSmallIcon(android.R.drawable.ic_menu_view).setContentTitle("Anyplay WebView")
-            .setContentText("Local companion active").setContentIntent(open).setOngoing(true)
-            .addAction(Notification.Action.Builder(null, "Stop", stop).build()).build()
+        val notification = buildNotification()
+        lastNoticeKey = "null|null"
         try {
             if (Build.VERSION.SDK_INT >= 34) startForeground(1, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
             else startForeground(1, notification)
@@ -107,7 +273,10 @@ class ControllerService : Service() {
                     check(!closing && !(stopping && path == "/v1/sessions"))
                     api.route(method, path, body)
                 }.get(2, TimeUnit.SECONDS)
-            }, activity = { if (!closing) control.execute { jobs.touch() } }).also {
+            }, players = players, playback = PlayerActivity.bridge::route,
+                activity = { if (!closing) control.execute { jobs.touch() } },
+                webOwnerCheck = ::acquireWebOwner,
+                webRelease = ::releaseWebOwner).also {
                 try { it.start(5000, true) } catch (error: Exception) { it.stop(); throw error }
             }
             lastStatus = "Listening on 127.0.0.1:18765"
@@ -118,7 +287,8 @@ class ControllerService : Service() {
                     if (active != null && active.id in expired) resetWorker()
                     watchdog.tick()
                     pump()
-                    if (jobs.idleExpired() && !auth.hasActivePairing(SystemClock.elapsedRealtime())) requestStop()
+                    updateNotification()
+                    if (!PlayerActivity.bridge.alive() && !players.active(SystemClock.elapsedRealtime()) && jobs.idleExpired() && !auth.hasActivePairing(SystemClock.elapsedRealtime())) requestStop()
                 }
             }, 100, 100, TimeUnit.MILLISECONDS)
         } catch (_: Exception) {
@@ -385,6 +555,8 @@ class ControllerService : Service() {
 
     /** Android may retain a bound Service after stopSelf; release resources explicitly. */
     private fun stopResources() {
+        PlayerActivity.bridge.requestClose()
+        releaseWebOwner()
         if (closing) return
         closing = true
         server?.stop()
@@ -404,7 +576,14 @@ class ControllerService : Service() {
 
     override fun onBind(intent: Intent): IBinder = LocalBinder()
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == STOP) stopResources()
+        when (intent?.action) {
+            STOP -> stopResources()
+            RELEASE -> {
+                PlayerActivity.bridge.release()
+                abandonWebOwner()
+                updateNotification()
+            }
+        }
         return START_NOT_STICKY
     }
     override fun onDestroy() {

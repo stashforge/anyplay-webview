@@ -1,6 +1,14 @@
 # Release Procedure
 
-## Current Preview
+## Nightly.80 readiness
+
+The nightly branch contains the ARM64 debug player (version code 90, player API 6).
+Before distributing a player APK, finish native dependency notices and the
+corresponding source package. Verify clean installation and upgrades, pairing,
+local and remote playback, and rotation on devices. Keep credentials, signing
+keys, logs and local build outputs out of source control.
+
+## Historical WebView preview
 
 - App ID: `dev.anyplay.webview`.
 - Version: `0.1.9`, versionCode `10`.

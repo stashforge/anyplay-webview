@@ -1,59 +1,53 @@
-# Anyplay WebView
+# Anyplay for Android
 
-Android WebView companion for [Anyplay](https://github.com/stashforge/anyplay),
-used by the CLI running in Termux. It supplies a local JavaScript runtime and
-isolated website sessions when a provider needs a real browser.
+**0.2.0-nightly.80 · Android 9+ · ARM64 debug build · Player API 6**
 
-**Development preview:** the APK is available, but it requires a
-companion-enabled Anyplay build. The public Anyplay release does not yet include
-the client used for these tests. Installing this APK alone will not add provider
-support to an older CLI.
+Browse local video folders and play files with the embedded mpv player. Pair
+with the [Anyplay CLI for Termux](https://github.com/stashforge/anyplay/tree/nightly)
+to play episodes from the terminal and use isolated WebView sessions for
+supported providers. Local playback works without Termux or pairing.
 
-## Download
+This branch contains development source. The [0.1.9 preview](https://github.com/stashforge/anyplay-webview/releases/tag/v0.1.9-preview)
+only provides the earlier WebView integration. For the current player, follow
+[Build and test](#build-and-test). The app retains the package name
+`dev.anyplay.webview`. Android requires matching signing certificates for an
+in-place update. Keep your signing key and back up settings before changing builds.
 
-Get the APK and `SHA256SUMS` from [Releases](https://github.com/stashforge/anyplay-webview/releases).
-The first preview is **0.1.9**, Android versionCode **10**.
+## Watch a video
 
-- Android 9 or newer, with an up-to-date Android System WebView.
-- Termux with a companion-enabled Anyplay installation and Python 3.10 or newer.
-- Isolated website profiles require WebView's native multi-profile support;
-  unsupported devices fail explicitly rather than sharing provider state.
-- Tested on Android 10. Other Android versions and manufacturer background
-  restrictions may behave differently.
+- Allow access to the videos you want to browse. Add folders in library
+  settings or open a folder temporarily. Use the floating play menu to open
+  a file, a link or recent playback.
+- Tap the title for **Now playing**. Switch between list and grid to see
+  watched episodes and resume progress when the CLI supplies a queue.
+- Tap the quality label to see available mirrors. The active mirror starts
+  expanded. Open more groups to compare resolutions without closing the first.
+- Use the audio and subtitle panels to select tracks and adjust timing.
+  **Settings → Subtitles** previews plain text at the player scale. Styled
+  tracks and mpv configuration can override the preview.
+- Tap rotation for a temporary change. Hold it for session options including
+  matching the video, portrait or landscape lock, and free rotation.
+- Open **Player options → Playback information** to inspect transport,
+  buffering and timing. Direct playback and proxy playback depend on the source.
 
-This preview is a **debug/development APK**, not a production-hardened release.
-The release uses the same signing identity as the tested installation. Future
-updates must retain that identity; a differently signed build cannot update it.
+## Pair with Termux
 
-## Install And Pair
+Install the [nightly CLI](https://github.com/stashforge/anyplay/tree/nightly#termux)
+on the same device. Use your installed executable name for the commands below.
 
-1. Download and open the APK on Android. Allow installation from the app opening
-   it if Android asks. To update an existing installation, choose **Update**;
-   do not uninstall or clear app data just to update.
-2. In Termux, use the Python environment containing your companion-enabled
-   Anyplay installation:
+1. Open the app and run `anyplay companion pair` in Termux.
+2. Go to **Connections → Pairing & clients → Pair new client**.
+3. Choose **WebView + player**, **WebView only** or **Player only**. Grant
+   access only to clients you trust. Copy the temporary code.
+4. Paste the code at the hidden terminal prompt. Check the saved scope with
+   `anyplay companion status`.
 
-   ```sh
-   python -m media_cli.services.android_webview.client pair
-   ```
-
-3. The command opens **Anyplay WebView**. Tap **Pair**, then **Copy code**.
-   Return to Termux and paste the temporary code at the hidden prompt.
-   Successful pairing reports `{"paired": true}` without printing the credential.
-
-Pairing is normally needed only once. The CLI reuses the saved credential and
-starts the bounded companion service when necessary. Do not pair an untrusted
-client: pairing authorizes it to submit runtime jobs.
-
-The dedicated `anyplay companion pair` and `anyplay companion status` commands
-are planned, not available in this preview. No separately downloaded pairing
-script is required when using the packaged module above. With pipx, use the
-Python interpreter inside Anyplay's pipx environment rather than system Python.
-
-For diagnostics, the same module supports `start`, `health`, `smoke` and
-`shutdown`. If Android refuses background startup, open the companion manually
-and retry. If an installer does not appear, keep Termux visible while opening
-the APK.
+With player access, try `anyplay history --player companion`. Leave Termux
+running for queue changes and streams using the CLI proxy. If Android blocks
+background startup, open Anyplay and retry. Use `anyplay companion release`
+to free playback control and `anyplay companion stop` to stop the service.
+To remove access, revoke the client under **Pairing & clients**, then run
+`anyplay companion unpair` to forget its local credential.
 
 ## Provider Support
 
@@ -91,11 +85,11 @@ uses Anyplay's separate desktop browser integration, not this Android app.
 Pairing data and website state are private app/client data, not repository or
 release assets. App updates using the same signing identity preserve that data.
 
-## Build And Test
+## Build and test
 
-Install JDK 17 and Android SDK Platform 35 / Build Tools 35.0.0. Set
+Install JDK 17 and Android SDK Platform 37 / Build Tools 35.0.0. Set
 `ANDROID_HOME` to your SDK, or put its path in an untracked `local.properties`.
-The Gradle wrapper pins Gradle 8.11.1 and checks its distribution checksum.
+The first build downloads pinned player dependencies and verifies their checksums. The Gradle wrapper pins Gradle 8.11.1 and checks its distribution checksum.
 
 ```sh
 ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
@@ -112,13 +106,10 @@ them. Device tests require a connected device and a separate explicit test run.
 The optional `build-local.sh` helper supports an isolated toolchain via
 `ANYPLAY_ANDROID_TOOLS`; it is not required for normal builds.
 
-Latest verification: **63 JVM tests pass**, lint has **0 errors / 17 warnings**,
-and both APK assemblies pass. Instrumentation was compiled, not executed.
-Phone checks cover AnimePahe restart reuse/cancellation recovery and Senshi
-Sub/Dub source resolution. The user confirmed AnimePahe playback working.
+The default debug build targets `arm64-v8a`. Run `./gradlew :app:testDebugUnitTest -PanyplayPreviews=true --tests '*.UiPreviewTest.captionSize*'`
+to render subtitle samples without installing an APK. Output goes to
+`app/build/outputs/ui-previews/`.
 
-Python files under `client/` are developer diagnostics that import Anyplay's
-canonical client; they are not a second maintained transport implementation.
-
-See [release procedure](docs/RELEASING.md) and
-[third-party notices](THIRD_PARTY_NOTICES.md).
+See [nightly changes](docs/PLAYER-NIGHTLY.md), [release readiness](docs/RELEASING.md)
+and [third-party notices](THIRD_PARTY_NOTICES.md). The Python diagnostics
+under `client/` import the CLI's transport implementation.

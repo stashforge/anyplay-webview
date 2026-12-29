@@ -1,3 +1,4 @@
 <resources>
+    <item type="id" name="page_motion" />
     <item type="id" name="copy_code" />
 </resources>

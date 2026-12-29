@@ -1,0 +1,28 @@
+<resources>
+    <style name="Companion" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:windowBackground">@drawable/splash_window</item>
+        <item name="android:statusBarColor">@color/app_background</item>
+        <item name="android:navigationBarColor">@color/navigation_surface</item>
+    </style>
+    <style name="Player" parent="@android:style/Theme.Material.NoActionBar.Fullscreen">
+        <item name="android:colorAccent">@color/player_accent</item>
+        <item name="android:windowBackground">@color/video_background</item>
+    </style>
+    <style name="AnyplayFade">
+        <item name="android:windowEnterAnimation">@anim/fade_enter</item>
+        <item name="android:windowExitAnimation">@anim/fade_exit</item>
+    </style>
+    <style name="AnyplayZoom">
+        <item name="android:windowEnterAnimation">@anim/zoom_in</item>
+        <item name="android:windowExitAnimation">@anim/zoom_out</item>
+    </style>
+    <style name="AnyplayParallaxDialog">
+        <item name="android:windowEnterAnimation">@anim/dialog_parallax_enter</item>
+        <item name="android:windowExitAnimation">@anim/dialog_parallax_exit</item>
+    </style>
+    <style name="AnyplaySlideDialog">
+        <item name="android:windowEnterAnimation">@anim/dialog_slide_enter</item>
+        <item name="android:windowExitAnimation">@anim/dialog_slide_exit</item>
+    </style>
+</resources>

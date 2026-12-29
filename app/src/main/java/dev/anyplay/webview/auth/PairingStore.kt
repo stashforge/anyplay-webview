@@ -10,6 +10,7 @@ class PairingStore(initialToken: String? = null, private val save: (String?) -> 
     private var expires = 0L
     private var attempts = 0
 
+    @Synchronized fun cancel() { code = null }
     @Synchronized fun isPaired() = token != null
     @Synchronized fun hasActivePairing(nowMs: Long) = code != null && nowMs < expires
     @Synchronized fun sign(message: String): String? = token?.let { RequestSigning.hmac(it, message) }

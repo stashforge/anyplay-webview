@@ -1,13 +1,72 @@
 <resources>
-    <string name="app_name">Anyplay WebView</string>
+    <string name="unlock_player">Unlock controls</string>
+    <string name="close_player">Close player</string>
+    <string name="player_options">Player options</string>
+    <string name="playback_information">Playback information</string>
+    <string name="play_video">Play</string>
+    <string name="pause_video">Pause</string>
+    <string name="position">Playback position</string>
+    <string name="app_name">Anyplay</string>
     <string name="start">Start</string>
-    <string name="pair">Pair</string>
     <string name="copy_code">Copy code</string>
     <string name="pairing_code">Anyplay pairing code</string>
     <string name="code_copied">Code copied</string>
     <string name="revoke">Revoke pairing</string>
-    <string name="stop">Stop</string>
     <string name="pairing_unavailable">Pairing unavailable</string>
     <string name="start_failed">Could not start companion</string>
-    <string name="revoke_confirm">Revoke the paired client and stop its active jobs?</string>
+    <string name="chapters">Chapters</string>
+    <string name="shorts_time">%1$s / %2$s  ·  %3$s</string>
+    <string name="shorts_speed">%1$s×</string>
+    <string name="folder_hidden_count">%1$s · %2$d/%3$d</string>
+    <string name="custom_color">Custom color</string>
+    <string name="editor_line">Line %1$d</string>
+    <string name="editor_dirty">Line %1$d  ·  Unsaved</string>
+    <string name="paired_clients">Paired clients</string>
+    <string name="queue_time">%1$02d:%2$02d</string>
+    <string name="skip_silence">Skip silence</string>
+    <string name="hw" translatable="false">HW</string>
+    <string name="number">%1$d</string>
+    <string name="short_unavailable">Unavailable · Swipe to continue</string>
+    <string name="seek_time">%1$s / %2$s</string>
+    <string name="video_access">Allow video access</string>
+    <string name="manage_access">Manage video access</string>
+    <plurals name="selection_count">
+        <item quantity="one">%1$d/%2$d selected</item>
+        <item quantity="other">%1$d/%2$d selected</item>
+    </plurals>
+    <string name="toggle_controls">Show or hide playback controls</string>
+    <string name="short_toggle">Play or pause Short</string>
+    <string name="library_summary">%1$s   ·   %2$s %3$s</string>
+    <plurals name="video_count">
+        <item quantity="one">%1$d video</item>
+        <item quantity="other">%1$d videos</item>
+    </plurals>
+    <plurals name="folder_count">
+        <item quantity="one">%1$d folder</item>
+        <item quantity="other">%1$d folders</item>
+    </plurals>
+    <plurals name="storage_count">
+        <item quantity="one">%1$d storage volume</item>
+        <item quantity="other">%1$d storage volumes</item>
+    </plurals>
+    <plurals name="result_count">
+        <item quantity="one">%1$d result</item>
+        <item quantity="other">%1$d results</item>
+    </plurals>
+    <string name="subtitle_value">%1$d%2$s</string>
+    <string name="subtitle_overrides">mpv.conf controls %1$s</string>
+    <string name="stream_headers">Headers (optional) %1$s</string>
+    <string name="stream_recent">Recent</string>
+    <string name="stream_clear">Clear</string>
+    <string name="stream_paste">Paste</string>
+    <string name="stream_error">Enter a valid http:// or https:// stream URL</string>
+    <string name="stream_header_help">Headers are used for this playback only and are not saved.</string>
+    <string name="lua_filename">%1$s.lua</string>
+    <string name="pairing_copied">Copied</string>
+    <string name="pairing_stop">Stop</string>
+    <string name="revoke_failed">Could not save revocation. Check pairing after restart.</string>
+    <string name="reset_video_zoom">Reset zoom</string>
+    <string name="reading_folder">Reading folder…</string>
+    <string name="picker_format">%1$s ▾</string>
+    <string name="picker_custom">Custom</string>
 </resources>
